@@ -1,4 +1,4 @@
-from fastapi import FastAPI, APIRouter, HTTPException, Query
+from fastapi import FastAPI, APIRouter, HTTPException, Query as FastAPIQuery
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field, ConfigDict
 from typing import List, Optional, Dict, Any
 import uuid
 from datetime import datetime, timezone
-from tradingview_screener import Query as TVQuery, Column
+from tradingview_screener import Query, Column
 from emergentintegrations.llm.chat import LlmChat, UserMessage
 import asyncio
 import json
@@ -72,56 +72,57 @@ def get_column_mapping():
     """Map user-friendly names to TradingView column names"""
     return {
         # Basic Info
-        "name": Column.NAME,
-        "ticker": Column.NAME,
-        "exchange": Column.EXCHANGE,
-        "close": Column.CLOSE,
-        "change": Column.CHANGE,
-        "volume": Column.VOLUME,
-        "market_cap": Column.MARKET_CAP_BASIC,
+        "name": "name",
+        "ticker": "ticker",
+        "exchange": "exchange",
+        "close": "close",
+        "change": "change",
+        "change_pct": "change|1",
+        "volume": "volume",
+        "market_cap": "market_cap_basic",
         
         # Fair Value Metrics
-        "price_earnings_ttm": Column.PRICE_EARNINGS_TTM,
-        "price_book_fq": Column.PRICE_BOOK_FQ,
-        "price_sales_ttm": Column.PRICE_SALES_TTM,
-        "price_free_cash_flow_ttm": Column.PRICE_FREE_CASH_FLOW_TTM,
-        "enterprise_value_ebitda_ttm": Column.ENTERPRISE_VALUE_EBITDA_TTM,
-        "dividend_yield_recent": Column.DIVIDEND_YIELD_RECENT,
+        "price_earnings_ttm": "price_earnings_ttm",
+        "price_book_fq": "price_book_fq",
+        "price_sales_ttm": "price_sales_ttm",
+        "price_free_cash_flow_ttm": "price_free_cashflow_ttm",
+        "enterprise_value_ebitda_ttm": "enterprise_value_ebitda_ttm",
+        "dividend_yield_recent": "dividend_yield_recent",
         
         # Trend Indicators
-        "relative_strength_index": Column.RELATIVE_STRENGTH_INDEX,
-        "stochastic_k": Column.STOCH_K,
-        "stochastic_d": Column.STOCH_D,
-        "macd": Column.MACD_MACD,
-        "average_true_range": Column.AVERAGE_TRUE_RANGE,
-        "change_from_open": Column.CHANGE_FROM_OPEN,
-        "gap": Column.GAP,
+        "relative_strength_index": "RSI",
+        "stochastic_k": "Stoch.K",
+        "stochastic_d": "Stoch.D",
+        "macd": "MACD.macd",
+        "average_true_range": "ATR",
+        "change_from_open": "change_from_open",
+        "gap": "gap",
         
         # Volume/Order Flow
-        "volume_change": Column.VOLUME,
-        "relative_volume_10d_calc": Column.RELATIVE_VOLUME_10D_CALC,
+        "volume_change": "change_volume|1",
+        "relative_volume_10d_calc": "relative_volume_10d_calc",
         
         # Risk Metrics
-        "volatility_d": Column.VOLATILITY_D,
-        "volatility_w": Column.VOLATILITY_W,
-        "volatility_m": Column.VOLATILITY_M,
-        "beta_1_year": Column.BETA_1_YEAR,
-        "debt_to_equity": Column.DEBT_TO_EQUITY,
-        "current_ratio": Column.CURRENT_RATIO,
+        "volatility_d": "volatility_d",
+        "volatility_w": "volatility_w",
+        "volatility_m": "volatility_m",
+        "beta_1_year": "beta_1_year",
+        "debt_to_equity": "debt_to_equity",
+        "current_ratio": "current_ratio",
         
         # Health/Financial Metrics
-        "return_on_equity": Column.RETURN_ON_EQUITY,
-        "return_on_assets": Column.RETURN_ON_ASSETS,
-        "return_on_invested_capital": Column.RETURN_ON_INVESTED_CAPITAL,
-        "gross_margin": Column.GROSS_MARGIN,
-        "operating_margin": Column.OPERATING_MARGIN,
-        "net_margin": Column.NET_MARGIN,
+        "return_on_equity": "return_on_equity",
+        "return_on_assets": "return_on_assets",
+        "return_on_invested_capital": "return_on_invested_capital",
+        "gross_margin": "gross_margin",
+        "operating_margin": "operating_margin",
+        "net_margin": "net_margin",
         
         # Future/Growth Metrics
-        "earnings_per_share_diluted_growth_ttm_yoy": Column.EARNINGS_PER_SHARE_DILUTED_GROWTH_TTM_YOY,
-        "revenue_growth_ttm_yoy": Column.TOTAL_REVENUE_GROWTH_TTM_YOY,
-        "earnings_estimate": Column.EARNINGS_ESTIMATE,
-        "revenue_estimate": Column.REVENUE_ESTIMATE,
+        "earnings_per_share_diluted_growth_ttm_yoy": "earnings_per_share_diluted_yoy_growth_ttm",
+        "revenue_growth_ttm_yoy": "total_revenue_yoy_growth_ttm",
+        "earnings_estimate": "earnings_estimate",
+        "revenue_estimate": "revenue_estimate",
     }
 
 def get_available_exchanges():
@@ -148,23 +149,26 @@ def get_available_exchanges():
         "KLSE": "Bursa Malaysia",
     }
 
-def apply_filter(query: TVQuery, filter_data: StockFilter) -> TVQuery:
-    """Apply a filter to the TradingView query"""
+def apply_filters(query: Query, filters: List[StockFilter]) -> Query:
+    """Apply filters to the TradingView query"""
     column_map = get_column_mapping()
-    column = column_map.get(filter_data.column, filter_data.column)
     
-    if filter_data.operator == "greater":
-        query.select(column).where(column > filter_data.value)
-    elif filter_data.operator == "less":
-        query.select(column).where(column < filter_data.value)
-    elif filter_data.operator == "equal":
-        query.select(column).where(column == filter_data.value)
-    elif filter_data.operator == "in_range":
-        query.select(column).where(column.between(filter_data.value, filter_data.value2))
-    elif filter_data.operator == "above":
-        query.select(column).where(column.above(filter_data.value))
-    elif filter_data.operator == "below":
-        query.select(column).where(column.below(filter_data.value))
+    conditions = []
+    for filter_data in filters:
+        column_name = column_map.get(filter_data.column, filter_data.column)
+        col = Column(column_name)
+        
+        if filter_data.operator == "greater":
+            conditions.append(col > filter_data.value)
+        elif filter_data.operator == "less":
+            conditions.append(col < filter_data.value)
+        elif filter_data.operator == "equal":
+            conditions.append(col == filter_data.value)
+        elif filter_data.operator == "in_range" and filter_data.value2:
+            conditions.append(col.between(filter_data.value, filter_data.value2))
+    
+    if conditions:
+        query = query.where(*conditions)
     
     return query
 
@@ -236,7 +240,7 @@ Keep it concise (4-5 bullet points)."""
             
             chat = LlmChat(
                 api_key=llm_key,
-                session_id=f"stock_analysis_{ticker}_{analysis_type}",
+                session_id=f"stock_analysis_{ticker}_{analysis_type}_{uuid.uuid4()}",
                 system_message="You are a professional financial analyst providing clear, actionable stock analysis."
             ).with_model("openai", "gpt-5.2")
             
@@ -307,7 +311,7 @@ async def screen_stocks(request: ScreenerRequest):
     """Main screener endpoint with filters"""
     try:
         # Initialize query
-        query = TVQuery()
+        query = Query()
         
         # Set market/exchange
         query = query.set_markets(request.market)
@@ -315,19 +319,14 @@ async def screen_stocks(request: ScreenerRequest):
         # Add columns
         column_map = get_column_mapping()
         if request.columns:
-            for col_name in request.columns:
-                col = column_map.get(col_name, col_name)
-                query = query.select(col)
+            columns_to_select = [column_map.get(col, col) for col in request.columns]
+            query = query.select(*columns_to_select)
         else:
             # Default columns
-            query = query.select(
-                Column.NAME, Column.CLOSE, Column.CHANGE,
-                Column.VOLUME, Column.MARKET_CAP_BASIC
-            )
+            query = query.select('name', 'close', 'change', 'volume', 'market_cap_basic')
         
         # Apply filters
-        for filter_item in request.filters:
-            query = apply_filter(query, filter_item)
+        query = apply_filters(query, request.filters)
         
         # Apply sorting
         if request.sort_by:
@@ -470,17 +469,19 @@ async def compare_ratios(request: CompareRatiosRequest):
     """Compare multiple ratios for a stock"""
     try:
         # Get stock data with requested ratios
-        query = TVQuery().set_markets("*")
+        query = Query().set_markets("*")
         
         column_map = get_column_mapping()
-        query = query.select(Column.NAME)
+        columns_to_select = ['name']
         
         for ratio in request.ratios:
-            col = column_map.get(ratio, ratio)
-            query = query.select(col)
+            col_name = column_map.get(ratio, ratio)
+            columns_to_select.append(col_name)
         
-        # Filter by ticker
-        query = query.where(Column.NAME == request.ticker)
+        query = query.select(*columns_to_select)
+        
+        # Filter by ticker - use contains search
+        query = query.where(Column('name').like(request.ticker))
         
         result = query.get_scanner_data()
         
