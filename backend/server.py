@@ -38,7 +38,7 @@ class StockFilter(BaseModel):
     value2: Optional[Any] = None  # For range filters
 
 class ScreenerRequest(BaseModel):
-    market: str = "IDX"  # Default to Indonesian Stock Exchange
+    market: str = "indonesia"  # Default to Indonesian Stock Exchange
     columns: List[str] = []
     filters: List[StockFilter] = []
     sort_by: Optional[str] = None
