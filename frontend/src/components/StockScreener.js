@@ -20,7 +20,7 @@ const API = `${BACKEND_URL}/api`;
 
 const StockScreener = () => {
   const [exchanges, setExchanges] = useState({});
-  const [selectedExchange, setSelectedExchange] = useState('IDX');
+  const [selectedExchange, setSelectedExchange] = useState('indonesia');
   const [availableColumns, setAvailableColumns] = useState({});
   const [selectedColumns, setSelectedColumns] = useState(['name', 'close', 'change', 'volume', 'market_cap']);
   const [stocks, setStocks] = useState([]);
