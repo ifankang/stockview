@@ -490,10 +490,17 @@ async def compare_ratios(request: CompareRatiosRequest):
         
         result = query.get_scanner_data()
         
-        if hasattr(result, 'to_dict'):
+        if isinstance(result, tuple):
+            # Result is (total_count, dataframe)
+            _, df = result
+            if hasattr(df, 'to_dict'):
+                data = df.to_dict('records')
+            else:
+                data = []
+        elif hasattr(result, 'to_dict'):
             data = result.to_dict('records')
         else:
-            data = result
+            data = result if isinstance(result, list) else []
         
         return {
             "success": True,
