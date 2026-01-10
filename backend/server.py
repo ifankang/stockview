@@ -341,7 +341,12 @@ async def screen_stocks(request: ScreenerRequest):
         
         # Convert to list of dicts
         stocks = []
-        if hasattr(result, 'to_dict'):
+        if isinstance(result, tuple):
+            # Result is (total_count, dataframe)
+            count, df = result
+            if hasattr(df, 'to_dict'):
+                stocks = df.to_dict('records')
+        elif hasattr(result, 'to_dict'):
             stocks = result.to_dict('records')
         elif isinstance(result, list):
             stocks = result
