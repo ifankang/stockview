@@ -345,8 +345,17 @@ async def screen_stocks(request: ScreenerRequest):
             # Result is (total_count, dataframe)
             count, df = result
             if hasattr(df, 'to_dict'):
+                # Replace NaN and inf values with None
+                import pandas as pd
+                import numpy as np
+                df = df.replace([np.inf, -np.inf], None)
+                df = df.fillna(value=None)
                 stocks = df.to_dict('records')
         elif hasattr(result, 'to_dict'):
+            import pandas as pd
+            import numpy as np
+            result = result.replace([np.inf, -np.inf], None)
+            result = result.fillna(value=None)
             stocks = result.to_dict('records')
         elif isinstance(result, list):
             stocks = result
